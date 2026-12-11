@@ -1,126 +1,174 @@
+import json
 import random
 import museum
+import storage
+
+SAVE_FILE = "museum_save.json"
+
 if __name__ == "__main__":
-    random.seed (7)
-    museum.show_map ()
+    random.seed(7)
+    museum.show_map()
 
     hall = "lobby"
-    has_artifact = False
-    flashlight = False #Есть фонарик или нет
-    flash = False #Есть свет или нет
+    inventory = []       # список подобранных предметов
+    found_items = []     # список всех найденных предметов
+    flash = False        
     alarm = 0
-    visited = set ()
+    visited = set()
     museum.visit(visited, hall)
 
     while True:
         command = input("\nВведите команду: ").strip().lower()
-    #help
+#help
         if command == "help":
             museum.show_help()
+#exit
         elif command == "exit":
-            print ("Вы закончили игру.")
+            print("Вы закончили игру.")
             break
-    #look
+#save
+        elif command == "save":
+            storage.save_game(SAVE_FILE, hall, alarm, inventory, found_items, visited)
+            print(f"Игра сохранена в {SAVE_FILE}.")
+#load
+        elif command == "load":
+            try:
+                data = storage.load_game(SAVE_FILE)
+                hall = data["hall"]
+                alarm = data["alarm"]
+                inventory = data["inventory"]
+                found_items = data["found_items"]
+                visited = set(data["visited"])
+                if "flashlight" not in inventory:
+                    flash = False
+                print(f"Игра загружена! Вы в зале {hall}, уровень тревоги: {alarm}.")
+            except FileNotFoundError:
+                print("Файл сохранения не найден.")
+            except (json.JSONDecodeError, KeyError):
+                print("Ошибка: файл сохранения поврежден.")
+
+#look
         elif command == "look":
-            print (museum.describe (hall))
-            if hall == "lobby" and not flashlight:
+            print(museum.describe(hall))
+            if hall == "lobby" and "flashlight" not in inventory:
                 print("На столе лежит фонарик (flashlight).")
-            elif hall == "storage" and not has_artifact:
-                print("На столе лежит артефакт.")
-            not_see= museum.get_not_visited (museum.HALLS, visited)
+            elif hall == "storage" and "artifact" not in inventory:
+                print("На столе лежит артефакт (artifact).")
+
+            not_see = museum.get_not_visited(museum.HALLS, visited)
             if not_see:
-                print (f"Осмотрено {museum.count_visited(visited)} из {len(museum.HALLS)}")
-                print ("Еще не осмотрены: ", ", ".join(not_see))
+                print(f"Осмотрено {museum.count_visited(visited)} из {len(museum.HALLS)}")
+                print("Еще не осмотрены:", ", ".join(not_see))
             else:
-                print ("Вы осотрели все залы")
-    #go
-        elif command.startswith ("go "):
+                print("Вы осмотрели все залы.")
+
+            #вывод результатов генераторов списков
+            item_halls = museum.get_halls_with_items(museum.ALL_ITEMS, inventory)
+            print("Залы с неподобранными предметами:", ", ".join(item_halls) if item_halls else "нет")
+
+            actions = museum.get_available_actions(hall, museum.ROUTES, museum.ALL_ITEMS, inventory)
+            print("Доступные действия здесь:", ", ".join(actions))
+
+            alarm_status = museum.get_high_alarm_halls(museum.HALL_ALARM_LEVELS)
+            print("Охрана по залам:", ", ".join(alarm_status))
+
+#go
+        elif command.startswith("go "):
             direction = command[3:].strip()
-            if direction != "lobby" and direction != "paintings" and flash == False:
-                if flashlight == False:
-                    print ("Впереди темно. Возьмите фонарик.")
+            if direction != "lobby" and direction != "paintings" and not flash:
+                if "flashlight" not in inventory:
+                    print("Впереди темно. Возьмите фонарик.")
                 else:
-                    print ("Фонарик выключен, ничего не видно. Включите фонарик")
+                    print("Фонарик выключен, ничего не видно. Включите фонарик.")
             else:
-                new_hall=museum.move (hall, direction)
+                new_hall = museum.move(hall, direction)
                 if new_hall == hall:
-                    print (f"Из {hall} нельзя пройти в {direction}.", end = " ")
-                    alarm = museum.raise_alarm (alarm)
+                    print(f"Из {hall} нельзя пройти в {direction}.", end=" ")
+                    alarm = museum.raise_alarm(alarm)
                     print(f"Уровень тревоги: {alarm}")
                 else:
                     hall = new_hall
-                    museum.visit (visited, hall)
-                    print (f"Вы перешли в {hall}")
+                    museum.visit(visited, hall)
+                    print(f"Вы перешли в {hall}")
                     if hall == "backdoor":
-                        if has_artifact == True:
+                        if "artifact" in inventory:
                             print("Вы вынесли артефакт через служебный выход! Победа!")
                             break
                         else:
                             print("Артефакта нет, сначала заберите его из хранилища.")
-    #Случайные события
+
+#случайные события
                     if hall != "lobby":
-                        event = random.randint (1, 10)
+                        event = random.randint(1, 10)
                         if event <= 3:
-                            print ("В соседнем зале послышался странный звук")
+                            print("В соседнем зале послышался странный звук")
                         if event == 4 or event == 5:
-                            print ("Сработал скрытый датчик движения!", end = " ")
-                            alarm = museum.raise_alarm (alarm, 2)
+                            print("Сработал скрытый датчик движения!", end=" ")
+                            alarm = museum.raise_alarm(alarm, 2)
                             print(f"Уровень тревоги: {alarm}")
-                        if event == 6 and flashlight == False:
-                            flashlight = True
-                            print ("Вы нашли запасной фонарик")
-    #take
-        elif command.startswith ("take "):
+                        if event == 6 and "flashlight" not in inventory:
+                            inventory.append("flashlight")
+                            if "flashlight" not in found_items:
+                                found_items.append("flashlight")
+                            print("Вы нашли запасной фонарик")
+
+# take
+        elif command.startswith("take "):
             if command == "take artifact":
                 if hall == "storage":
-                    if has_artifact == False:
-                        has_artifact = True
-                        print ("Вы подобрали артефакт, идите к служебному выходу")
+                    if "artifact" not in inventory:
+                        inventory.append("artifact")
+                        if "artifact" not in found_items:
+                            found_items.append("artifact")
+                        print("Вы подобрали артефакт, идите к служебному выходу")
                     else:
-                        print ("Артефакт уже у вас, идите к служебному выходу")
+                        print("Артефакт уже у вас, идите к служебному выходу")
                 else:
-                    print ("Тут нет артефакта.", end = " ")
+                    print("Тут нет артефакта.", end=" ")
                     alarm = museum.raise_alarm(alarm)
                     print(f"Уровень тревоги: {alarm}")
 
             elif command == "take flashlight":
                 if hall == "lobby":
-                    if flashlight == False:
-                        flashlight = True
-                        print ("Вы подобрали фонарик")
+                    if "flashlight" not in inventory:
+                        inventory.append("flashlight")
+                        if "flashlight" not in found_items:
+                            found_items.append("flashlight")
+                        print("Вы подобрали фонарик")
                     else:
-                        print ("Фонарик уже у вас")
+                        print("Фонарик уже у вас")
                 else:
-                    print ("Тут нет фонарика.", end =" ")
-                    alarm = museum.raise_alarm (alarm)
+                    print("Тут нет фонарика.", end=" ")
+                    alarm = museum.raise_alarm(alarm)
                     print(f"Уровень тревоги: {alarm}")
             else:
-                print ("Нет такого предмета.", end = " ")
-                alarm = museum.raise_alarm (alarm)
+                print("Нет такого предмета.", end=" ")
+                alarm = museum.raise_alarm(alarm)
                 print(f"Уровень тревоги: {alarm}")
-    #use
-        elif command.startswith ("use "):
+
+# use
+        elif command.startswith("use "):
             if command == "use flashlight":
-                if flashlight == True:
-                    if flash == False:
-                        flash = True
-                        print ("Фонарик включен")
-                    else:
-                        flash = False
-                        print ("Фонарик выключен")
+                if "flashlight" in inventory:
+                    flash = not flash
+                    print("Фонарик включен" if flash else "Фонарик выключен")
                 else:
-                    print ("У вас нет фонарика.", end = " ")
-                    alarm = museum.raise_alarm (alarm)
+                    print("У вас нет фонарика.", end=" ")
+                    alarm = museum.raise_alarm(alarm)
                     print(f"Уровень тревоги: {alarm}")
             else:
-                print ("Нет такого предмета.", end= " ")
-                alarm = museum.raise_alarm (alarm)
+                print("Нет такого предмета.", end=" ")
+                alarm = museum.raise_alarm(alarm)
                 print(f"Уровень тревоги: {alarm}")
+
         else:
-            print ("Такой команды не существует.", end = " ")
+            print("Такой команды не существует.", end=" ")
             alarm = museum.raise_alarm(alarm)
             print(f"Уровень тревоги: {alarm}")
 
+#вывод предупреждений от генератора alarm_warnings
+        for warning in museum.alarm_warnings(alarm):
+            print(warning)
 
         if alarm >= 5:
             print("Сработала сигнализация! Уровень тревоги достиг 5. Поражение!")

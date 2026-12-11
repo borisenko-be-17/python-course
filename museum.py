@@ -18,6 +18,20 @@ ROUTES =  {
     "storage": ["archeo"]
 }
 
+ALL_ITEMS = {
+    "flashlight": "lobby",
+    "artifact": "storage"
+}
+
+HALL_ALARM_LEVELS = {
+    "lobby": 1,
+    "backdoor": 2,
+    "paintings": 2,
+    "sculptures": 3,
+    "archeo": 4,
+    "storage": 5
+}
+
 def describe (hall):
    return DESCRIPTIONS.get (hall, "Такого зала не существует")
 
@@ -36,7 +50,7 @@ def count_visited (visited):
    return len (visited)
 
 def show_help ():
-   print("Доступные команды: look, go <зал>, take <предмет>, use <предмет>, exit")
+   print("Доступные команды: look, go <зал>, take <предмет>, use <предмет>, save, load, exit")
 
 def raise_alarm(alarm, amount=1):
    new_alarm = alarm + amount
@@ -48,6 +62,29 @@ def get_upper_halls (halls):
 def get_not_visited (halls, visited):
    return [h for h in halls if h not in visited]
 
+def get_halls_with_items(all_items, inventory):                #список залов с неподобранными предметами
+   return [room for item, room in all_items.items() if item not in inventory]
+
+def get_high_alarm_halls(hall_levels, threshold=3):
+   return [
+      f"{hall} (высокая тревога)" if level >= threshold else f"{hall} (норма)"
+      for hall, level in hall_levels.items()
+    ]
+
+def get_available_actions(hall, routes, all_items, inventory):       #список доступных действий в зале
+   moves = [f"go {room}" for room in routes.get(hall, [])]
+   takes = [
+      f"take {item}"
+      for item, room in all_items.items()
+      if room == hall and item not in inventory
+    ]
+   return moves + takes
+
+def alarm_warnings(alarm):
+   if alarm >= 3:
+      yield "Внимание! Уровень тревоги повышен, датчики на взводе!"
+   elif alarm >= 4:
+      yield "Критическая тревога! Еще одна ошибка — сработает сигнализация!"
 
 def show_map ():
    print("Добро пожаловать на ночную смену в музее!")
