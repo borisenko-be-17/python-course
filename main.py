@@ -1,17 +1,17 @@
 import json
 import random
 import museum
-import storage
+import storage 
 
-SAVE_FILE = "museum_save.json"
+SAVE_FILE = "museum_save.json" #имя файла, в который записывается прогресс
 
 if __name__ == "__main__":
     random.seed(7)
     museum.show_map()
 
     hall = "lobby"
-    inventory = []       # список подобранных предметов
-    found_items = []     # список всех найденных предметов
+    inventory = []       #список подобранных предметов
+    found_items = []     #список всех найденных предметов, используем в take
     flash = False        
     alarm = 0
     visited = set()
@@ -28,23 +28,31 @@ if __name__ == "__main__":
             break
 #save
         elif command == "save":
+            #вызываем функцию из storage.py и передаем ей все текущие переменные игры
             storage.save_game(SAVE_FILE, hall, alarm, inventory, found_items, visited)
             print(f"Игра сохранена в {SAVE_FILE}.")
 #load
-        elif command == "load":
+        elif command == "load":             #try-здесь лежит код, который может вызвать ошибку
+                                            #except срабатывает только если в try случилось исключение
             try:
+                
+                #читаем словарь с сохраненными данными из museum_save.json
                 data = storage.load_game(SAVE_FILE)
+
+                #достаем значения из словаря и перезаписываем текущие переменные игры
                 hall = data["hall"]
                 alarm = data["alarm"]
                 inventory = data["inventory"]
                 found_items = data["found_items"]
-                visited = set(data["visited"])
+                visited = set(data["visited"])          #превращаем список обратно во множество set
                 if "flashlight" not in inventory:
                     flash = False
                 print(f"Игра загружена! Вы в зале {hall}, уровень тревоги: {alarm}.")
             except FileNotFoundError:
+                #сработает, если игрок нажал load, а файл сохранения еще ни разу не создавался
                 print("Файл сохранения не найден.")
             except (json.JSONDecodeError, KeyError):
+                #сработает, если файл museum_save.json сломан вручную или в нем не хватает полей
                 print("Ошибка: файл сохранения поврежден.")
 
 #look
@@ -66,9 +74,11 @@ if __name__ == "__main__":
             item_halls = museum.get_halls_with_items(museum.ALL_ITEMS, inventory)
             print("Залы с неподобранными предметами:", ", ".join(item_halls) if item_halls else "нет")
 
+            #вызываем генератор доступных команд (go ... и take ...) для текущего зала
             actions = museum.get_available_actions(hall, museum.ROUTES, museum.ALL_ITEMS, inventory)
             print("Доступные действия здесь:", ", ".join(actions))
 
+            #вызываем генератор с полным условием (показывает, в каких залах высокая охрана)
             alarm_status = museum.get_high_alarm_halls(museum.HALL_ALARM_LEVELS)
             print("Охрана по залам:", ", ".join(alarm_status))
 
@@ -166,7 +176,9 @@ if __name__ == "__main__":
             alarm = museum.raise_alarm(alarm)
             print(f"Уровень тревоги: {alarm}")
 
-#вывод предупреждений от генератора alarm_warnings
+        #прогоняем alarm_warnings из museum.py
+        #если тревога<3, цикл ничего не выведет
+        #если тревога 3 или 4, то напечатает предупреждение
         for warning in museum.alarm_warnings(alarm):
             print(warning)
 

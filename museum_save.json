@@ -1,0 +1,14 @@
+{
+  "hall": "paintings",
+  "alarm": 1,
+  "inventory": [
+    "flashlight"
+  ],
+  "found_items": [
+    "flashlight"
+  ],
+  "visited": [
+    "paintings",
+    "lobby"
+  ]
+}

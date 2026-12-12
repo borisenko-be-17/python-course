@@ -6,12 +6,14 @@ import json
 import pytest
 import storage
 
-
-# Параметризованный тест сохранения и загрузки для разных уровней тревоги
+# @запускает один и тот же тест несколько раз подряд с разными входными данными
+#параметризованный тест сохранения и загрузки для разных уровней тревоги (0, 2, 4)
+# tmp_path-встроенная фикстура PyTest: создает временную папку на время теста, чтобы не трогать реальный файл игры
 @pytest.mark.parametrize("alarm_level", [0, 2, 4])
 def test_save_and_load_game(tmp_path, alarm_level):
     save_file = tmp_path / "test_save.json"
 
+    #сохраняем тестовое состояние игры во временный файл
     storage.save_game(
         save_file,
         hall="archeo",
@@ -21,6 +23,7 @@ def test_save_and_load_game(tmp_path, alarm_level):
         visited={"lobby", "paintings", "archeo"}
     )
 
+    #загружаем данные обратно и сверяем все поля
     loaded = storage.load_game(save_file)
 
     assert loaded["hall"] == "archeo"
@@ -28,8 +31,7 @@ def test_save_and_load_game(tmp_path, alarm_level):
     assert loaded["inventory"] == ["flashlight"]
     assert set(loaded["visited"]) == {"lobby", "paintings", "archeo"}
 
-
-# Проверка исключения при попытке загрузить битый JSON-файл
+#проверяем, что при чтении битого JSON-файла выбрасывается ошибка json.JSONDecodeError
 def test_load_corrupted_file(tmp_path):
     bad_file = tmp_path / "broken.json"
     bad_file.write_text("{broken_json: 123", encoding="utf-8")
