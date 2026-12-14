@@ -1,40 +1,51 @@
+#Здесь проверяем класс SaveManager с использованием изолированной временной папки tmp_path,
+#а также ошибки при отсутствии файла и битом JSON через pytest.raises
+
 import sys
 import os
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 import json
 import pytest
-import storage
+from storage import SaveManager
+from game import MuseumGame
 
-# @запускает один и тот же тест несколько раз подряд с разными входными данными
-#параметризованный тест сохранения и загрузки для разных уровней тревоги (0, 2, 4)
-# tmp_path-встроенная фикстура PyTest: создает временную папку на время теста, чтобы не трогать реальный файл игры
-@pytest.mark.parametrize("alarm_level", [0, 2, 4])
-def test_save_and_load_game(tmp_path, alarm_level):
+#проверяет сохранение и загрузку прогресса через временный файл
+def test_save_and_load_game(tmp_path):
     save_file = tmp_path / "test_save.json"
+    manager = SaveManager(str(save_file))
 
-    #сохраняем тестовое состояние игры во временный файл
-    storage.save_game(
-        save_file,
-        hall="archeo",
-        alarm=alarm_level,
-        inventory=["flashlight"],
-        found_items=["flashlight"],
-        visited={"lobby", "paintings", "archeo"}
-    )
+    game = MuseumGame(save_manager=manager)
+    game.player.move_to("paintings")
+    game.player.add_item("flashlight")
+    game.raise_alarm(2)
 
-    #загружаем данные обратно и сверяем все поля
-    loaded = storage.load_game(save_file)
+    manager.save(game)
+    assert save_file.exists()
 
-    assert loaded["hall"] == "archeo"
-    assert loaded["alarm"] == alarm_level
-    assert loaded["inventory"] == ["flashlight"]
-    assert set(loaded["visited"]) == {"lobby", "paintings", "archeo"}
+    #загружаем в новый экземпляр игры
+    new_game = MuseumGame(save_manager=manager)
+    new_game.load_progress()
 
-#проверяем, что при чтении битого JSON-файла выбрасывается ошибка json.JSONDecodeError
-def test_load_corrupted_file(tmp_path):
+    assert new_game.player.hall == "paintings"
+    assert new_game.alarm == 2
+    assert "flashlight" in new_game.player.inventory
+    assert "paintings" in new_game.player.visited
+    #проверяем, что подобранный фонарик исчез из лобби
+    assert not new_game.halls["lobby"].has_item("flashlight")
+
+#проверяет выброс ошибки при отсутствии файла сохранения
+def test_load_missing_file(tmp_path):
+    manager = SaveManager(str(tmp_path / "non_existent.json"))
+    with pytest.raises(FileNotFoundError):
+        manager.load()
+
+#проверяет выброс ошибки при поврежденном json
+def test_load_corrupted_json(tmp_path):
     bad_file = tmp_path / "broken.json"
     bad_file.write_text("{broken_json: 123", encoding="utf-8")
 
+    manager = SaveManager(str(bad_file))
     with pytest.raises(json.JSONDecodeError):
-        storage.load_game(bad_file)
+        manager.load()
+
